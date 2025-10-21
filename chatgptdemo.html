@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>雙人翻牌記憶對戰</title>
+<style>
+  :root{
+    --bg:#0f1724;
+    --panel:#0b1220;
+    --accent:#22c1c3;
+    --card-back:linear-gradient(180deg,#23304a,#16202d);
+    --card-front:linear-gradient(180deg,#fff,#f0f0f0);
+    color-scheme: dark;
+  }
+  html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Noto Sans TC", "Helvetica Neue", Arial;}
+  body{
+    background: radial-gradient(1200px 700px at 10% 10%, rgba(34,193,195,0.08), transparent 8%),
+                radial-gradient(900px 500px at 90% 90%, rgba(59,130,246,0.03), transparent 8%),
+                var(--bg);
+    display:flex;align-items:center;justify-content:center;padding:20px;
+  }
+
+  /* 全螢幕介紹面板 */
+  .fullscreen {
+    width:100%;max-width:1100px;height:calc(100vh - 40px);
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:12px;padding:28px;box-sizing:border-box;display:flex;flex-direction:column;gap:18px;
+    color:#e6eef6;border:1px solid rgba(255,255,255,0.03);
+  }
+  .title{
+    font-size:28px;font-weight:700;display:flex;align-items:center;gap:12px;
+  }
+  .desc{font-size:16px;color:#cfe6ff;line-height:1.5}
+  .intro-center{flex:1;display:flex;align-items:center;justify-content:center;}
+  .btn{
+    background:linear-gradient(90deg,#22c1c3,#2b82ff);border:none;padding:12px 20px;border-radius:10px;color:#04212a;
+    font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(43,130,255,0.12);
+  }
+
+  /* 遊戲主畫面 */
+  .game-wrap{display:none;flex-direction:column;height:100%}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 2px;}
+  .players{display:flex;gap:12px;align-items:center;}
+  .player{
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    padding:10px;border-radius:8px;min-width:160px;text-align:center;border:1px solid rgba(255,255,255,0.02);
+  }
+  .player.active{outline:3px solid rgba(34,193,195,0.12);}
+  .player h3{margin:0;font-size:14px;color:#bfefff}
+  .player .score{font-size:20px;font-weight:800;color:#fff;margin-top:6px}
+
+  .controls{display:flex;gap:8px;align-items:center;}
+  .level-box{background:#071021;padding:8px 12px;border-radius:8px;color:#9fd6e0;border:1px solid rgba(255,255,255,0.02)}
+  .timer{font-weight:700;color:#ffd28a}
+
+  .board-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:12px;}
+  .board{
+    display:grid;gap:12px;align-content:start;justify-content:center;
+    width:100%;max-width:900px;padding:12px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));
+    border-radius:12px;border:1px solid rgba(255,255,255,0.02);
+  }
+
+  .card{
+    width:100%;aspect-ratio:1/1;border-radius:10px;display:flex;align-items:center;justify-content:center;
+    cursor:pointer;user-select:none;position:relative;transform-style:preserve-3d;transition:transform .35s;
+  }
+  .card.locked{pointer-events:none;opacity:0.45}
+  .card.flipped{transform:rotateY(180deg)}
+  .card .face{
+    position:absolute;inset:0;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:28px;
+    backface-visibility:hidden;
+  }
+  .card .front{
+    transform:rotateY(180deg);background:var(--card-front);box-shadow:inset 0 -6px 14px rgba(0,0,0,0.06);
+  }
+  .card .back{
+    background:var(--card-back);color:#dbe9ff;font-size:20px;border:1px solid rgba(255,255,255,0.02);
+  }
+
+  .footer{display:flex;justify-content:space-between;align-items:center;padding-top:12px;}
+  .small{font-size:13px;color:#9fbad0}
+
+  /* 結算面板 & 排行榜 */
+  .overlay{
+    position:fixed;inset:0;background:linear-gradient(180deg, rgba(2,6,23,0.6), rgba(2,6,23,0.66));
+    display:none;align-items:center;justify-content:center;padding:24px;z-index:60;
+  }
+  .panel{
+    background:linear-gradient(180deg,#04121a,#071827);padding:22px;border-radius:12px;color:#dff6ff;max-width:760px;width:100%;
+    border:1px solid rgba(255,255,255,0.03);
+  }
+  .panel h2{margin:0 0 6px 0}
+  .leaderboard{margin-top:12px}
+  .leaderboard table{width:100%;border-collapse:collapse}
+  .leaderboard th,.leaderboard td{padding:8px;text-align:left;border-bottom:1px dashed rgba(255,255,255,0.03)}
+  .input{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#fff}
+  .small-btn{background:transparent;color:#9fd6e0;border:1px solid rgba(159,214,224,0.1);padding:8px 10px;border-radius:8px;cursor:pointer}
+  @media (min-width:720px){
+    .card .face{font-size:36px}
+  }
+</style>
+</head>
+<body>
+  <div class="fullscreen" id="intro">
+    <div class="title">🎴 雙人翻牌記憶對戰</div>
+    <div class="desc">
+      「雙人翻牌記憶對戰」是一款考驗玩家記憶力、專注力與反應力的雙人翻牌遊戲。玩家在牌桌上翻找相同配對，過程中混入陷阱牌（🤡）與幸運牌（🌟）來顛覆局勢。每成功配對得分，並依照答題時間額外加分。
+    </div>
+    <div class="intro-center">
+      <div style="max-width:820px;text-align:left">
+        <ul style="color:#cfe6ff;line-height:1.6">
+          <li>遊戲採 <strong>輪流制</strong>：玩家 A → 玩家 B（若配對成功則可繼續翻牌）。</li>
+          <li>特殊卡：<strong>陷阱（🤡）扣 20 分，幸運（🌟）加 10 分</strong>；翻到即觸發並移除，該回合結束。</li>
+          <li>配對成功得分：<strong>5 × 難度 (難度 = 該關配對數)</strong>。例如難度 6 → 每對 30 分。</li>
+          <li>答題時間加成（每次兩張卡配對成功時計算）：1–3 秒 +5 分，3–6 秒 +3 分，超過 6 秒無加分。</li>
+          <li>五個關卡：第1關 12 張（6 對）、第2關 18 張（9 對）、第3關 22 張（11 對）、第4關 26 張（13 對）、第5關 30 張（15 對）。每關額外包含 1 張陷阱與 1 張幸運。</li>
+        </ul>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div class="small">不需要音效 — 以純視覺與計分挑戰。</div>
+      <button class="btn" id="startBtn">開始遊戲</button>
+    </div>
+  </div>
+
+  <div class="game-wrap" id="game" style="display:none;">
+    <div class="topbar">
+      <div class="players" id="players">
+        <div class="player active" id="player0">
+          <h3>玩家 A</h3>
+          <div class="score" id="score0">0</div>
+        </div>
+        <div class="player" id="player1">
+          <h3>玩家 B</h3>
+          <div class="score" id="score1">0</div>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="level-box" id="levelBox">關卡 1</div>
+        <div class="level-box">回合：<span id="turnCount">0</span></div>
+        <div class="level-box">剩餘配對：<span id="remainPairs">0</span></div>
+      </div>
+    </div>
+
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="footer">
+      <div class="small">提示：配對成功可連續翻牌。翻到特殊卡（🤡/🌟）立即觸發並結束當回合。</div>
+      <div>
+        <button class="small-btn" id="showLeaderboard">排行榜</button>
+        <button class="small-btn" id="restart">重玩</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 結算/排行榜覆蓋 -->
+  <div class="overlay" id="overlay">
+    <div class="panel" id="panelContent"></div>
+  </div>
+
+<script>
+/*
+  Implementation notes:
+  - Levels: specified pairs per user. Add 1 trap and 1 lucky to each level (non-paired).
+  - Difficulty = number of pairs for that level.
+  - Pair points = 5 * difficulty.
+  - If match -> player gains points and continues. If mismatch -> switch player.
+  - If flip special -> immediate effect (± points) and remove it; current turn ends.
+  - Time bonus measured between first flip timestamp and second flip timestamp (for match only).
+  - Leaderboard saved in localStorage under key 'memory_duel_leaderboard'
+*/
+
+const LEVELS = [
+  {pairs:6},  // 12 cards + 2 specials => 14 cards total
+  {pairs:9},  // 18 + 2 => 20
+  {pairs:11}, // 22 + 2 => 24
+  {pairs:13}, // 26 + 2 => 28
+  {pairs:15}  // 30 + 2 => 32
+];
+
+const SPECIALS = {
+  TRAP: '🤡',
+  LUCKY: '🌟'
+};
+
+const EMOJIS_POOL = [
+  '🐶','🐱','🦊','🐻','🐼','🐵','🐸','🐯','🦁','🐷',
+  '🐰','🦄','🐙','🦋','🐞','🌸','🍎','🍌','🍇','🍓',
+  '🍒','⚽️','🏀','🎲','🎵','🚗','✈️','🚀','🏝️','🧩',
+  '📚','💡','🔑','🧸','🎈','🎁','🍩','☕️','🍪','🍕'
+];
+
+let state = {
+  levelIndex: 0,
+  players: [ {name:'玩家 A', score:0}, {name:'玩家 B', score:0} ],
+  currentPlayer: 0,
+  boardCards: [], // {id, type:'pair'|'special', value, removed, matched}
+  firstFlip: null,
+  lockBoard: false,
+  turnCount: 0,
+  remainingPairs: 0
+};
+
+const intro = document.getElementById('intro');
+const startBtn = document.getElementById('startBtn');
+const game = document.getElementById('game');
+const boardEl = document.getElementById('board');
+const levelBox = document.getElementById('levelBox');
+const score0 = document.getElementById('score0');
+const score1 = document.getElementById('score1');
+const playerEls = [document.getElementById('player0'), document.getElementById('player1')];
+const overlay = document.getElementById('overlay');
+const panelContent = document.getElementById('panelContent');
+const remainPairsEl = document.getElementById('remainPairs');
+const turnCountEl = document.getElementById('turnCount');
+const showLeaderboardBtn = document.getElementById('showLeaderboard');
+const restartBtn = document.getElementById('restart');
+
+startBtn.addEventListener('click', ()=> {
+  intro.style.display='none';
+  game.style.display='flex';
+  startLevel(0);
+});
+
+showLeaderboardBtn.addEventListener('click', showLeaderboard);
+restartBtn.addEventListener('click', ()=> {
+  if(confirm('確定重新開始從第1關？')) {
+    resetGame();
+    startLevel(0);
+  }
+});
+
+overlay.addEventListener('click', (e)=> {
+  if(e.target === overlay) hideOverlay();
+});
+
+function resetGame(){
+  state = {
+    levelIndex: 0,
+    players: [ {name:'玩家 A', score:0}, {name:'玩家 B', score:0} ],
+    currentPlayer: 0,
+    boardCards: [],
+    firstFlip: null,
+    lockBoard: false,
+    turnCount: 0,
+    remainingPairs: 0
+  };
+  updateUI();
+}
+
+// 開始某關
+function startLevel(idx){
+  state.levelIndex = idx;
+  const level = LEVELS[idx];
+  // create deck: level.pairs pairs + 1 trap + 1 lucky
+  const requiredPairs = level.pairs;
+  // choose unique emojis for pairs
+  const pool = shuffle([...EMOJIS_POOL]).slice(0, requiredPairs);
+  let cards = [];
+  // add pairs (each pair duplicated)
+  pool.forEach((val)=>{
+    cards.push({type:'pair', value:val, id: genId(), removed:false, matched:false});
+    cards.push({type:'pair', value:val, id: genId(), removed:false, matched:false});
+  });
+  // add specials (singletons)
+  cards.push({type:'special', value:SPECIALS.TRAP, id: genId(), removed:false, matched:false});
+  cards.push({type:'special', value:SPECIALS.LUCKY, id: genId(), removed:false, matched:false});
+  cards = shuffle(cards);
+
+  state.boardCards = cards;
+  state.firstFlip = null;
+  state.lockBoard = false;
+  state.turnCount = 0;
+  state.remainingPairs = requiredPairs;
+  // update UI
+  buildBoardGrid();
+  updateUI();
+}
+
+function buildBoardGrid(){
+  boardEl.innerHTML = '';
+  const total = state.boardCards.length;
+  // determine grid columns by total to look nice
+  let cols = 4;
+  if(total >= 30) cols = 8;
+  else if(total >= 24) cols = 6;
+  else if(total >= 20) cols = 5;
+  else if(total >= 16) cols = 4;
+  else cols = 4;
+  boardEl.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+
+  state.boardCards.forEach(card => {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.dataset.id = card.id;
+
+    const back = document.createElement('div');
+    back.className='face back';
+    back.textContent = '❓';
+    const front = document.createElement('div');
+    front.className='face front';
+    front.textContent = (card.type === 'pair') ? card.value : card.value;
+
+    el.appendChild(front);
+    el.appendChild(back);
+
+    el.addEventListener('click', ()=> onCardClick(card.id, el));
+    boardEl.appendChild(el);
+    // store element ref
+    card.el = el;
+  });
+}
+
+// 卡片點擊邏輯
+function onCardClick(cardId, el){
+  if(state.lockBoard) return;
+  const card = state.boardCards.find(c=>c.id===cardId);
+  if(!card || card.removed) return;
+  if(el.classList.contains('flipped')) return;
+
+  // flip animation
+  el.classList.add('flipped');
+
+  // special card behaviour: reveal, apply effect, remove and end turn
+  if(card.type === 'special'){
+    state.lockBoard = true;
+    // brief delay to let user see
+    setTimeout(()=>{
+      applySpecial(card);
+      card.removed = true;
+      // hide from board visually
+      el.style.visibility = 'hidden';
+      state.turnCount++;
+      switchTurn();
+      state.lockBoard = false;
+      updateUI();
+      checkLevelEnd();
+    }, 600);
+    return;
+  }
+
+  // normal pair card
+  const now = performance.now();
+  if(!state.firstFlip){
+    state.firstFlip = {card, time: now, el};
+    // keep flipped and wait for second flip
+  } else {
+    // second flip
+    const first = state.firstFlip;
+    const durationSec = (now - first.time)/1000;
+    state.lockBoard = true;
+    // if same card clicked twice, ignore
+    if(card.id === first.card.id){
+      // flip back
+      setTimeout(()=>{
+        el.classList.remove('flipped');
+        state.firstFlip = null;
+        state.lockBoard = false;
+      }, 350);
+      return;
+    }
+    // check match
+    if(card.value === first.card.value && card.type === 'pair' && first.card.type === 'pair'){
+      // match success
+      const difficulty = LEVELS[state.levelIndex].pairs;
+      const basePoints = 5 * difficulty;
+      let bonus = 0;
+      if(durationSec <= 3 && durationSec >= 1) bonus = 5;
+      else if(durationSec > 3 && durationSec <= 6) bonus = 3;
+      // award points
+      state.players[state.currentPlayer].score += basePoints + bonus;
+      // mark matched and remove visually after short delay
+      setTimeout(()=>{
+        card.el.style.visibility = 'hidden';
+        first.card.el.style.visibility = 'hidden';
+        card.removed = true;
+        first.card.removed = true;
+        state.remainingPairs--;
+        // keep turn for current player (successful match)
+        state.lockBoard = false;
+        state.firstFlip = null;
+        state.turnCount++;
+        updateUI();
+        checkLevelEnd();
+      }, 500);
+    } else {
+      // mismatch -> flip back both and switch turn
+      setTimeout(()=>{
+        el.classList.remove('flipped');
+        first.el.classList.remove('flipped');
+        state.firstFlip = null;
+        state.lockBoard = false;
+        state.turnCount++;
+        switchTurn();
+        updateUI();
+      }, 700);
+    }
+  }
+  updateUI();
+}
+
+function applySpecial(card){
+  const cp = state.currentPlayer;
+  if(card.value === SPECIALS.TRAP){
+    state.players[cp].score -= 20;
+    // prevent negative infinity
+  } else if(card.value === SPECIALS.LUCKY){
+    state.players[cp].score += 10;
+  }
+  // after special apply state updated
+}
+
+function switchTurn(){
+  state.currentPlayer = 1 - state.currentPlayer;
+  // update UI highlight
+  playerEls.forEach((el, idx)=>{
+    if(idx === state.currentPlayer) el.classList.add('active'); else el.classList.remove('active');
+  });
+}
+
+function updateUI(){
+  levelBox.textContent = `關卡 ${state.levelIndex + 1}`;
+  score0.textContent = Math.max(0, state.players[0].score);
+  score1.textContent = Math.max(0, state.players[1].score);
+  remainPairsEl.textContent = state.remainingPairs;
+  turnCountEl.textContent = state.turnCount;
+  playerEls.forEach((el, idx)=>{
+    if(idx === state.currentPlayer) el.classList.add('active'); else el.classList.remove('active');
+  });
+}
+
+// 檢查關卡是否結束
+function checkLevelEnd(){
+  if(state.remainingPairs <= 0){
+    // level finished
+    const p0 = state.players[0].score;
+    const p1 = state.players[1].score;
+    const summary = `
+      <h2>關卡 ${state.levelIndex + 1} 結算</h2>
+      <p>玩家 A: ${p0} 分<br/>玩家 B: ${p1} 分</p>
+      <div style="margin-top:12px">
+        <button class="small-btn" id="nextBtn">${state.levelIndex < LEVELS.length-1 ? '下一關' : '結束遊戲'}</button>
+        <button class="small-btn" id="saveBtn">儲存至排行榜</button>
+        <button class="small-btn" id="closeBtn">離開</button>
+      </div>
+    `;
+    showOverlay(summary);
+    document.getElementById('nextBtn').addEventListener('click', ()=>{
+      hideOverlay();
+      if(state.levelIndex < LEVELS.length-1){
+        startLevel(state.levelIndex + 1);
+      } else {
+        // game over
+        showFinalResult();
+      }
+    });
+    document.getElementById('saveBtn').addEventListener('click', ()=>{
+      hideOverlay();
+      promptSaveScore();
+    });
+    document.getElementById('closeBtn').addEventListener('click', ()=> {
+      hideOverlay();
+    });
+  }
+}
+
+// 結束所有關卡，顯示最終結果並可儲存排行榜
+function showFinalResult(){
+  const p0 = state.players[0].score;
+  const p1 = state.players[1].score;
+  const winner = p0 > p1 ? '玩家 A' : (p1 > p0 ? '玩家 B' : '平手');
+  const body = `
+    <h2>遊戲結束</h2>
+    <p>總分：玩家 A ${p0} 分，玩家 B ${p1} 分</p>
+    <p>勝利者：<strong>${winner}</strong></p>
+    <div style="margin-top:12px">
+      <button class="small-btn" id="saveFinal">儲存結果（排行榜）</button>
+      <button class="small-btn" id="playAgain">重新開始</button>
+      <button class="small-btn" id="closeFinal">關閉</button>
+    </div>
+  `;
+  showOverlay(body);
+  document.getElementById('saveFinal').addEventListener('click', ()=>{
+    hideOverlay();
+    promptSaveScore();
+  });
+  document.getElementById('playAgain').addEventListener('click', ()=>{
+    hideOverlay();
+    resetGame();
+    startLevel(0);
+  });
+  document.getElementById('closeFinal').addEventListener('click', ()=> hideOverlay());
+}
+
+// 儲存至本機排行榜（會詢問名稱）
+function promptSaveScore(){
+  const total = state.players[0].score + state.players[1].score;
+  const body = `
+    <h2>儲存排行榜</h2>
+    <p>總分（雙人加總）： <strong>${total}</strong></p>
+    <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+      <input id="playerName" class="input" placeholder="輸入名號（例如：TeamMe）" />
+      <button class="small-btn" id="doSave">儲存</button>
+    </div>
+    <div style="margin-top:10px">
+      <button class="small-btn" id="cancelSave">取消</button>
+    </div>
+  `;
+  showOverlay(body);
+  document.getElementById('doSave').addEventListener('click', ()=>{
+    const name = document.getElementById('playerName').value.trim() || '匿名玩家';
+    saveToLeaderboard({name, score: total, date: new Date().toLocaleString()});
+    hideOverlay();
+    showLeaderboard();
+  });
+  document.getElementById('cancelSave').addEventListener('click', ()=> hideOverlay());
+}
+
+function showLeaderboard(){
+  const lb = loadLeaderboard();
+  let rows = '';
+  lb.forEach((r,i)=>{
+    rows += `<tr><td style="width:36px">${i+1}</td><td>${escapeHtml(r.name)}</td><td style="text-align:right">${r.score}</td><td style="text-align:right">${r.date}</td></tr>`;
+  });
+  if(rows === '') rows = '<tr><td colspan="4">目前排行榜尚無紀錄</td></tr>';
+  const body = `
+    <h2>排行榜（本機）</h2>
+    <div class="leaderboard">
+      <table>
+        <thead><tr><th>#</th><th>名次</th><th style="text-align:right">分數</th><th style="text-align:right">日期</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+      <button class="small-btn" id="clearLB">清除</button>
+      <button class="small-btn" id="closeLB">關閉</button>
+    </div>
+  `;
+  showOverlay(body);
+  document.getElementById('closeLB').addEventListener('click', ()=> hideOverlay());
+  document.getElementById('clearLB').addEventListener('click', ()=>{
+    if(confirm('確定清空排行榜？')) {
+      localStorage.removeItem('memory_duel_leaderboard');
+      hideOverlay();
+    }
+  });
+}
+
+function saveToLeaderboard(entry){
+  const key = 'memory_duel_leaderboard';
+  const lb = loadLeaderboard();
+  lb.push(entry);
+  lb.sort((a,b)=> b.score - a.score);
+  if(lb.length > 10) lb.length = 10;
+  localStorage.setItem(key, JSON.stringify(lb));
+}
+
+function loadLeaderboard(){
+  try {
+    const raw = localStorage.getItem('memory_duel_leaderboard');
+    if(!raw) return [];
+    return JSON.parse(raw);
+  } catch(e){
+    return [];
+  }
+}
+
+/* helpers */
+function genId(){ return Math.random().toString(36).slice(2,9); }
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+function showOverlay(html){
+  panelContent.innerHTML = html;
+  overlay.style.display = 'flex';
+}
+function hideOverlay(){ overlay.style.display = 'none'; panelContent.innerHTML = ''; }
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+
+// Init UI
+updateUI();
+
+</script>
+</body>
+</html>
